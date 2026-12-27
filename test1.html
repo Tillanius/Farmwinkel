@@ -1,0 +1,138 @@
+<!doctype html><html lang=de><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>Farnwinkel • Versteckspiel</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#163839;color:#193e40;font:bold 16px system-ui;touch-action:none;user-select:none}canvas{width:100%;height:100dvh;image-rendering:pixelated;display:block}
+article{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(92%,350px);padding:20px;background:#fff6da;border:4px solid #203940;box-shadow:0 6px #152c39, inset 0 0 0 4px #edd4a1;border-radius:16px;text-align:center;max-height:96dvh;overflow:auto;touch-action:pan-y}
+h1{font:900 38px Georgia;margin:3px;color:#226453;text-shadow:1px 2px #e6c46f}small{letter-spacing:3px;font-size:11px}p{font-size:14px}button,input{font:inherit;color:inherit;padding:11px;border:2px solid #233d40;border-radius:9px;background:#ffca60;box-shadow:0 3px #223a41;cursor:pointer;margin:5px 0;width:100%}input{background:white;box-shadow:none;text-transform:uppercase;text-align:center}button:active{transform:translateY(3px)}.green{background:#287563;color:white}div{display:flex;gap:6px}aside{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;background:#163339ee;color:white;padding:9px 16px;border-radius:10px;text-align:center;font-size:14px}
+footer{position:absolute;bottom:15px;left:14px;right:14px;justify-content:space-between;align-items:center;display:flex}section{display:grid;grid-template-columns:repeat(3,46px);gap:3px}footer button{margin:0;height:46px;background:#fff6dada}#catcher{width:84px;height:84px;border-radius:50%;background:#ffbf59}[hidden]{display:none}
+</style>
+<canvas id=c></canvas><aside hidden id=hud></aside><article id=menu><small>✦ VERSTECKSPIEL ✦</small><h1>Farnwinkel</h1>
+<p>Zwischen Dorf und Tannenwald</p>
+<main id=home><button class=green onclick="online(true)">Raum erstellen</button><div><input id=code placeholder=Raumcode maxlength=6><button onclick="online(false)">Beitreten</button></div><button onclick="solo()">Solo • 3 Freunde suchen</button></main>
+<p id=msg>WASD oder Pfeiltasten zum Laufen, Leertaste zum Fangen. Handy: Touch. Suche im hohen Gras und drücke dort Fangen.</p><button hidden id=start class=green onclick="begin()">Runde starten</button><button hidden id=back onclick="location.reload()">Zurück zum Menü</button></article>
+<footer hidden id=pad><section><i></i><button data-k=w>▲</button><i></i><button data-k=a>◀</button><button data-k=s>▼</button><button data-k=d>▶</button></section><button id=catcher>Fangen</button></footer>
+<script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),ctx=c.getContext('2d'),keys={},links={},trees=[],houses=[[112,166],[364,166],[116,316],[372,316]],grass=[[175,92],[330,70],[45,252],[275,329],[420,218],[180,390],[80,40]]
+let seed=31,rand=()=> (seed=seed*16807%2147483647)/2147483647
+for(let y=10;y<450;y+=30)for(let x=10;x<500;x+=31)if(x<20||x>470||y<20||y>420||(y<112&&Math.abs(x-244)>30&&rand()<.72)||y>355&&rand()<.38)trees.push([x+~~(rand()*8),y])
+let dots=Array.from({length:2200},()=>[~~(rand()*500),~~(rand()*450),rand()])
+function box(x,y,w,h,col){ctx.fillStyle=col;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+function oval(x,y,w,h,col){for(let i=-h;i<=h;i+=2){let r=Math.round(w*Math.sqrt(1-i*i/h/h));box(x-r,y+i,2*r,2,col)}}
+function tree(x,y){
+oval(x,y,16,5,'#48894f');box(x-5,y-15,10,16,'#513d39');box(x-3,y-10,4,10,'#976043')
+for(let i=0;i<3;i++){let w=18-i*4,b=y-6-i*10
+for(let [off,col] of [[0,'#164c42'],[-3,'#267355'],[-7,'#409956'],[-11,'#79bb56']]){
+let r=w+off*.65;for(let j=0;j<r;j+=2)box(x-r+j,b+off-j,2*(r-j),3,col)}
+}}
+function house(x,y,i){
+oval(x,y-2,41,7,'#609550');box(x-33,y-39,66,40,'#503a41');box(x-30,y-34,60,31,'#ffdfa1')
+for(let a of [-23,11]){box(x+a,y-23,13,16,'#845340');box(x+a+2,y-21,9,10,'#75bbcd');box(x+a+6,y-21,1,10,'white');box(x+a-2,y-10,17,3,'#fff6db')}
+box(x-8,y-24,16,25,'#613c39');box(x-5,y-21,10,21,'#aa6340');box(x+2,y-11,2,2,'gold')
+for(let j=0;j<6;j++){let w=28+j*2;box(x-w-2,y-64+j*5,w*2+4,10,'#463542');box(x-w,y-63+j*5,w*2,6,i%2?'#47669b':'#b74345');box(x-w,y-63+j*5,w*2,3,i%2?'#80add2':'#f47755')}
+}
+function tall(x,y){for(let j=0;j<4;j++)for(let i=0;i<8;i++){let a=x+i*7-25+j%2*3,b=y+j*7-9;box(a-3,b-6,7,9,'#248250');box(a-3,b-9,2,7,'#b3d948');box(a+1,b-8,2,6,'#76bc39')}}
+function hidden(p){return grass.some(([x,y])=>Math.abs(p.x-x)<26&&Math.abs(p.y-y)<14)}
+function person(p,id){
+let {x,y}=p,t=p.move?Math.sin(Date.now()/80)*2:0
+oval(x,y,8,2,'#345d51');for(let i of [-1,1])box(x+i*3-2,y-5+i*t,4,6,'#30354b')
+box(x-6,y-12,12,9,'#30354b');box(x-5,y-11,10,6,id==g.seek?'#ee5341':'#4bb7dc');box(x-7,y-22,14,12,'#423040');box(x-5,y-18,10,7,'#ffd3a0')
+for(let i of [-3,2])box(x+i,y-16,2,3,'#29283c')
+oval(x,y-21,8,5,'#363647');box(x-6,y-24,12,5,id==g.seek?'#fa7144':'#ffc64f');box(x-7,y-20,16,2,'#fff3bf')
+if(id==me)box(x-3,y-31,6,3,'white')
+}
+let me='0',g={phase:'menu',p:{}},host=false,conn,peer,room='',last=performance.now(),sendTime=0
+function draw(){
+let z=Math.max(2,Math.ceil(innerWidth/500),Math.ceil(innerHeight/445),Math.floor(Math.min(innerWidth,innerHeight)/205))
+c.width=Math.ceil(innerWidth/z);c.height=Math.ceil(innerHeight/z)
+let focus=g.p[me]||{x:244,y:207},blind=g.phase=='hide'&&me==g.seek
+ctx.translate(Math.round(c.width/2-focus.x),Math.round(c.height/2-focus.y))
+box(-500,-500,1500,1500,'#275e49');box(0,0,500,450,'#92cb62')
+for(let [x,y,w,h] of [[222,0,44,450],[0,195,500,37],[98,160,29,150],[350,160,29,150],[180,170,130,86]]){box(x-3,y-3,w+6,h+6,'#d9ce77');box(x,y,w,h,'#efd28c')}
+for(let [x,y,r] of dots){if(x>218&&x<270||y>191&&y<235){box(x,y,4,2,'#deb575');continue}box(x,y,3,2,'#76b95a');if(r>.94){box(x,y-3,5,4,r>.97?'#fffbd9':'#ff8294');box(x+2,y-2,2,2,'#ffcc42')}}
+let layers=[]
+trees.forEach(([x,y])=>layers.push([y,()=>tree(x,y)]))
+houses.forEach(([x,y],i)=>layers.push([y,()=>house(x,y,i)]))
+grass.forEach(([x,y])=>layers.push([y+15,()=>tall(x,y)]))
+for(let [id,p] of Object.entries(g.p))if(!p.out&&(!hidden(p)||id==me||id==g.seek||p.move))layers.push([p.y+(hidden(p)?40:0),()=>person(p,id)])
+layers.sort((a,b)=>a[0]-b[0]).forEach(a=>a[1]())
+if(blind)box(-500,-500,1500,1500,'#183b40')
+}
+function free(x,y){return x>18&&x<477&&y>16&&y<423&&!trees.some(([a,b])=>Math.abs(a-x)<8&&Math.abs(b-y)<6)&&!houses.some(([a,b])=>Math.abs(a-x)<35&&y>b-42&&y<b+4)}
+function show(s,can=false){menu.hidden=false;pad.hidden=hud.hidden=home.hidden=true;msg.textContent=s;start.hidden=!can;back.hidden=false}
+function broadcast(){for(let l of Object.values(links))if(l.open)l.send({g})}
+function lobby(){show('Raum '+room+' • '+(1+Object.keys(links).length)+' Spieler • '+(host?'Code mit Freunden teilen':'Warte auf den Start …'),host&&Object.keys(links).length>0)}
+function solo(){host=true;begin()}
+function begin(){
+let ids=room?['0',...Object.keys(links)]:['0','1','2','3']
+g={phase:room?'hide':'seek',seek:room?ids[Math.floor(Math.random()*ids.length)]:'0',end:Date.now()+(room?30000:300000),p:{}}
+let spots=grass.slice()
+ids.forEach((id,i)=>{let [x,y]=!room&&i?spots.splice(Math.floor(Math.random()*spots.length),1)[0]:[210+i*11,217];g.p[id]={x,y}})
+broadcast()
+}
+function finish(s){g.phase='done';g.result=s;broadcast();show(s,host&&(!room||Object.keys(links).length>0));start.textContent='Noch eine Runde'}
+function online(create){
+host=create;room=create?Math.random().toString(36).slice(2,8).toUpperCase():code.value.trim().toUpperCase()
+if(!/^[A-Z0-9]{6}$/.test(room)){msg.textContent='Bitte sechs Zeichen eingeben.';return}
+show('Verbinde …')
+if(!window.Peer)return show('Online-Dienst nicht geladen. Internet prüfen und neu versuchen.')
+let name='farnwinkel-v1-'+room
+peer=create?new Peer(name):new Peer()
+peer.on('error',()=>show('Verbindung fehlgeschlagen. Raumcode und Netzwerk prüfen.'))
+peer.on('open',()=>{
+if(host)return lobby()
+conn=peer.connect(name,{reliable:true})
+conn.on('data',d=>{if(d.error)return show(d.error);if(d.id){me=d.id;show('Raum '+room+' • '+d.n+' Spieler • Warte auf den Start …')}
+if(d.g){g=d.g;if(g.phase=='done')show(g.result+' • Warte auf Neustart')}})
+conn.on('close',()=>{g.phase='menu';show('Raum geschlossen.')})
+})
+peer.on('connection',l=>{
+if(!host)return l.close()
+let id=l.peer
+l.on('open',()=>{
+if(g.phase!='menu'||Object.keys(links).length>=7){l.send({error:'Runde läuft oder Raum voll.'});return}
+links[id]=l;lobby();for(let k in links)links[k].send({id:k,n:1+Object.keys(links).length})
+})
+l.on('data',d=>{if(links[id]===l&&g.p[id])g.p[id].input=d})
+l.on('close',()=>{if(!links[id])return;delete links[id];delete g.p[id];if(g.phase=='menu')lobby();else if(id==g.seek||!Object.keys(links).length)finish('Spieler hat den Raum verlassen.')})
+})
+}
+let action=false
+onkeydown=e=>{keys[e.key.toLowerCase()]=true;if(e.code=='Space')action=true}
+onkeyup=e=>keys[e.key.toLowerCase()]=false
+onblur=()=>{for(let k in keys)keys[k]=false}
+for(let b of document.querySelectorAll('[data-k]')){
+b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.k]=true}
+b.onlostpointercapture=()=>keys[b.dataset.k]=false}
+catcher.onpointerdown=()=>action=true
+function loop(now){
+let dt=Math.min(.06,(now-last)/1000);last=now
+if(['hide','seek'].includes(g.phase)&&g.p[me]){
+let input={x:+!!(keys.d||keys.arrowright)-!!(keys.a||keys.arrowleft),y:+!!(keys.s||keys.arrowdown)-!!(keys.w||keys.arrowup),action}
+let tick=now-sendTime>50
+if(host){
+g.p[me].input=input
+if(Date.now()>=g.end&&g.phase=='hide'){g.phase='seek';g.end=Date.now()+300000}
+for(let [id,p] of Object.entries(g.p)){
+let v=p.input;if(!v||p.out||id==g.seek&&g.phase=='hide')continue
+let speed=dt*68/(Math.hypot(v.x,v.y)||1),x=p.x+v.x*speed,y=p.y+v.y*speed
+p.move=!!(v.x||v.y)
+if(free(x,p.y))p.x=x;if(free(p.x,y))p.y=y
+if(v.action&&id==g.seek){for(let q of Object.values(g.p))if(q!==p&&Math.hypot(q.x-p.x,q.y-p.y)<29)q.out=true;v.action=false}
+}
+g.left=Math.ceil((g.end-Date.now())/1000)
+g.count=Object.keys(g.p).filter(k=>k!=g.seek&&!g.p[k].out).length
+if(!g.count)finish('Alle gefunden! Der Sucher gewinnt.')
+else if(g.left<=0)finish('Zeit vorbei! Die Verstecker gewinnen.')
+if(tick)broadcast()
+}else if(tick&&conn.open)conn.send(input)
+if(host||tick)action=false
+if(tick)sendTime=now
+if(g.phase!='done'){
+menu.hidden=true;pad.hidden=hud.hidden=false
+let s=me==g.seek
+catcher.hidden=!s||g.phase=='hide'
+hud.textContent=(s?g.phase=='hide'?'Augen zu …':'Suche • '+g.count+' übrig':g.p[me].out?'Gefunden':hidden(g.p[me])?'Im Gras • stillhalten':'Versteck dich')+' • '+(g.left??30)+' s'
+}}
+draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop)
+</script></html>
